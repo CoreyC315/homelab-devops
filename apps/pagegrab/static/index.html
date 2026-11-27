@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pagegrab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark light; }
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; background:#111; color:#eee; }
+  h1 { font-size: 1.4rem; }
+  label { display:block; margin-top: 1rem; font-size: .9rem; color:#aaa; }
+  input, select { width:100%; padding:.6rem; margin-top:.3rem; border-radius:6px; border:1px solid #444; background:#1b1b1b; color:#eee; box-sizing:border-box; font-size:1rem; }
+  .row { display:flex; gap:1rem; }
+  .row > label { flex:1; }
+  button { margin-top:1.2rem; padding:.7rem 1.4rem; border-radius:6px; border:none; background:#4a7dff; color:#fff; font-size:1rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  pre { margin-top:1.5rem; background:#1b1b1b; padding:1rem; border-radius:6px; white-space:pre-wrap; word-break:break-word; }
+  .err { color:#ff6b6b; }
+  .ok { color:#6bff95; }
+</style>
+</head>
+<body>
+  <h1>pagegrab</h1>
+  <p>Paste a gallery page URL. Images above the size threshold get saved into the chosen library for cbz-maker to pick up.</p>
+  <form id="f">
+    <label>Page URL<input name="url" type="url" required placeholder="https://..."></label>
+    <label>Library
+      <select name="library">
+        <option value="manga">manga</option>
+        <option value="lewd">lewd</option>
+      </select>
+    </label>
+    <div class="row">
+      <label>Series (optional — defaults to page title)<input name="series" type="text" placeholder="Auto"></label>
+      <label>Chapter (optional — auto-numbered)<input name="chapter" type="text" placeholder="Auto"></label>
+    </div>
+    <button type="submit">Grab</button>
+  </form>
+  <pre id="out" style="display:none"></pre>
+<script>
+const form = document.getElementById('f');
+const out = document.getElementById('out');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = form.querySelector('button');
+  btn.disabled = true; btn.textContent = 'Grabbing...';
+  out.style.display = 'block'; out.className = ''; out.textContent = 'Working...';
+  const body = Object.fromEntries(new FormData(form));
+  try {
+    const res = await fetch('/api/grab', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    out.className = 'ok';
+    out.textContent = `[${data.library}] Saved ${data.saved} image(s) to ${data.path}\nSkipped ${data.skipped} non-qualifying image(s).\n${data.note}`;
+  } catch (err) {
+    out.className = 'err';
+    out.textContent = 'Error: ' + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Grab';
+  }
+});
+</script>
+</body>
+</html>

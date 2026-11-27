@@ -1,0 +1,61 @@
+# Source: apps/pagegrab/ (FastAPI). Image built --platform linux/amd64 and pushed manually,
+# same convention as watch. Saves into the same PVC cbz-maker/Suwayomi/Komga already share.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pagegrab
+  namespace: default
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pagegrab
+  template:
+    metadata:
+      labels:
+        app: pagegrab
+    spec:
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: pagegrab
+          image: starrider315/pagegrab:0.1.0
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          env:
+            - name: DATA_DIR
+              value: /data
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            failureThreshold: 5
+          volumeMounts:
+            - name: media
+              mountPath: /data
+      volumes:
+        - name: media
+          persistentVolumeClaim:
+            claimName: irminsul-records-celestia-pvc
