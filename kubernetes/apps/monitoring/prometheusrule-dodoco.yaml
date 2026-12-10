@@ -1,4 +1,4 @@
-# pihole-backup (192.168.1.106, tailnet 100.87.220.0) is the secondary
+# dodoco (192.168.1.106, tailnet 100.87.220.0) is the secondary
 # Pi-hole: LXC 305 on nahida, listed second in the Tailscale global
 # nameservers behind paimon. Added 2026-12-10 after paimon hard-hung on
 # 2026-12-09 and 2026-12-10 and took DNS for every tailnet device with it.
@@ -6,63 +6,63 @@
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: pihole-backup
+  name: dodoco
   namespace: monitoring
   labels:
-    app.kubernetes.io/part-of: pihole-backup
+    app.kubernetes.io/part-of: dodoco
 spec:
   groups:
-    - name: pihole-backup
+    - name: dodoco
       rules:
-        - alert: PiholeBackupDown
-          expr: up{job="pihole-backup"} == 0
+        - alert: DodocoDown
+          expr: up{job="dodoco"} == 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "pihole-backup is unreachable"
+            summary: "dodoco is unreachable"
             description: >-
-              node_exporter on pihole-backup (LXC 305 on nahida,
+              node_exporter on dodoco (LXC 305 on nahida,
               192.168.1.106) has been unscrapeable for 5m. The backup DNS
               server is probably down; if paimon also dies there is no DNS
               for tailnet devices. Check `pct status 305` on nahida.
 
-        - alert: PiholeBackupFTLDown
+        - alert: DodocoFTLDown
           # Container is up but the DNS service itself isn't.
-          expr: node_systemd_unit_state{job="pihole-backup",name="pihole-FTL.service",state="active"} == 0
+          expr: node_systemd_unit_state{job="dodoco",name="pihole-FTL.service",state="active"} == 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Pi-hole FTL is not running on pihole-backup"
+            summary: "Pi-hole FTL is not running on dodoco"
             description: >-
-              pihole-FTL.service on pihole-backup has not been active for 5m,
+              pihole-FTL.service on dodoco has not been active for 5m,
               so the backup DNS server isn't answering. `pct enter 305` on
               nahida, then `systemctl status pihole-FTL`.
 
-        - alert: PiholeBackupTailscaleDown
+        - alert: DodocoTailscaleDown
           # Tailnet clients reach this Pi-hole at 100.87.220.0; without
           # tailscaled it only answers on the LAN.
-          expr: node_systemd_unit_state{job="pihole-backup",name="tailscaled.service",state="active"} == 0
+          expr: node_systemd_unit_state{job="dodoco",name="tailscaled.service",state="active"} == 0
           for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "tailscaled is not running on pihole-backup"
+            summary: "tailscaled is not running on dodoco"
             description: >-
-              tailscaled on pihole-backup has been down for 10m, so tailnet
+              tailscaled on dodoco has been down for 10m, so tailnet
               devices can't use it as their backup DNS server.
 
         - alert: AllPiholesDown
           # Both DNS servers unreachable = every tailnet device (and
           # aether/nahida, which use 100.100.100.100) has no DNS.
-          expr: (up{job="paimon"} == 0) and on() (up{job="pihole-backup"} == 0)
+          expr: (up{job="paimon"} == 0) and on() (up{job="dodoco"} == 0)
           for: 2m
           labels:
             severity: critical
           annotations:
-            summary: "Both Pi-holes (paimon and pihole-backup) are down"
+            summary: "Both Pi-holes (paimon and dodoco) are down"
             description: >-
-              paimon and pihole-backup are both unscrapeable. Tailnet DNS is
+              paimon and dodoco are both unscrapeable. Tailnet DNS is
               fully down. Fastest workaround: in the Tailscale admin DNS
               settings, add 1.1.1.1 as a global nameserver until one recovers.
