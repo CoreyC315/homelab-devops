@@ -91,6 +91,16 @@ spec:
                   - targets: ["192.168.1.102:9100"]
                     labels:
                       instance: paimon
+              # Backup Pi-hole: LXC 305 on nahida (Debian 13, apt
+              # prometheus-node-exporter with the systemd collector limited to
+              # pihole-FTL/tailscaled/nebula-sync). Added 2026-12-10 after
+              # paimon hard-hung two days running and took tailnet DNS with it.
+              # See prometheusrule-pihole-backup.yaml.
+              - job_name: pihole-backup
+                static_configs:
+                  - targets: ["192.168.1.106:9100"]
+                    labels:
+                      instance: pihole-backup
         grafana:
           replicas: 1
           admin:
