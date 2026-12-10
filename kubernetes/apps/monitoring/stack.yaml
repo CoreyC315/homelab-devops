@@ -101,6 +101,18 @@ spec:
                   - targets: ["192.168.1.106:9100"]
                     labels:
                       instance: dodoco
+              # Proxmox hypervisors (not k8s nodes). apt
+              # prometheus-node-exporter, systemd collector limited to
+              # pve-cluster/corosync/pveproxy/pvedaemon/tailscaled. Added
+              # 2026-12-10; see prometheusrule-proxmox-hosts.yaml.
+              - job_name: proxmox-hosts
+                static_configs:
+                  - targets: ["192.168.1.100:9100"]
+                    labels:
+                      instance: aether
+                  - targets: ["192.168.1.104:9100"]
+                    labels:
+                      instance: nahida
         grafana:
           replicas: 1
           admin:

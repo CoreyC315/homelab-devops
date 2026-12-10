@@ -1,0 +1,59 @@
+# Proxmox hypervisors aether (192.168.1.100) and nahida (192.168.1.104).
+# Not k8s nodes, so the kube-prometheus default node alerts (scoped to
+# job="node-exporter") don't cover them; before this, a dead host only
+# showed up ~15m later as its worker VM going NotReady. Scraped as static
+# targets (see additionalScrapeConfigs in stack.yaml). Added 2026-12-10.
+#
+# Note: Prometheus itself runs on worker VMs hosted on these machines, so
+# if a host dies Prometheus may die with it — the other host's alert path
+# still fires as long as Prometheus/Alertmanager reschedule onto a
+# surviving worker.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: proxmox-hosts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: proxmox-hosts
+spec:
+  groups:
+    - name: proxmox-hosts
+      rules:
+        - alert: ProxmoxHostDown
+          expr: up{job="proxmox-hosts"} == 0
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Proxmox host {{ $labels.instance }} is unreachable"
+            description: >-
+              node_exporter on Proxmox host {{ $labels.instance }} has been
+              unscrapeable for 3m. Every VM/LXC on it is likely down
+              too (aether: aether-master control plane, aether-worker;
+              nahida: nahida-worker, dodoco backup DNS/subnet router).
+
+        - alert: ProxmoxServiceDown
+          expr: node_systemd_unit_state{job="proxmox-hosts",name=~"pve-cluster.service|corosync.service|pveproxy.service|pvedaemon.service",state="active"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} is not running on {{ $labels.instance }}"
+            description: >-
+              {{ $labels.name }} on Proxmox host {{ $labels.instance }} has not
+              been active for 5m. pve-cluster/corosync down affects quorum and
+              /etc/pve; pveproxy/pvedaemon down breaks the web UI/API.
+
+        - alert: ProxmoxHostRootDiskFilling
+          expr: |
+            node_filesystem_avail_bytes{job="proxmox-hosts",mountpoint="/",fstype!~"tmpfs|overlay"}
+              / node_filesystem_size_bytes{job="proxmox-hosts",mountpoint="/",fstype!~"tmpfs|overlay"} < 0.10
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Root disk on {{ $labels.instance }} under 10% free"
+            description: >-
+              / on Proxmox host {{ $labels.instance }} has less than 10% free.
+              Templates, ISOs and logs live here; a full root fs can stop
+              pve-cluster from writing /etc/pve.
