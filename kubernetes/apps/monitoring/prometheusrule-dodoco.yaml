@@ -66,3 +66,39 @@ spec:
               paimon and dodoco are both unscrapeable. Tailnet DNS is
               fully down. Fastest workaround: in the Tailscale admin DNS
               settings, add 1.1.1.1 as a global nameserver until one recovers.
+
+        # nebula-sync copies paimon's lists + local DNS records (.lan) to
+        # dodoco. It runs as a oneshot unit on nebula-sync.timer (every 2h);
+        # each success writes nebula_sync_last_success_timestamp_seconds via
+        # the node_exporter textfile collector. If sync silently stops, dodoco
+        # answers NXDOMAIN for new .lan names and Tailscale (which queries
+        # both nameservers) makes them fail at random — 2026-12-10 incident.
+        - alert: DodocoSyncFailed
+          expr: node_systemd_unit_state{job="dodoco",name="nebula-sync.service",state="failed"} == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "nebula-sync (paimon -> dodoco) failed"
+            description: >-
+              The last nebula-sync run on dodoco failed. Common causes: paimon
+              unreachable, or paimon's Pi-hole password changed (update
+              PRIMARY in /etc/nebula-sync.env). Check with
+              `pct exec 305 -- journalctl -u nebula-sync -n 20` on nahida.
+
+        - alert: DodocoSyncStale
+          # 2h schedule; 5h = two missed runs plus slack. The absent() arm
+          # catches the metric file disappearing while dodoco is up.
+          expr: |
+            (time() - max(nebula_sync_last_success_timestamp_seconds{job="dodoco"}) > 18000)
+            or (absent(nebula_sync_last_success_timestamp_seconds{job="dodoco"}) and on() (up{job="dodoco"} == 1))
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "dodoco hasn't synced from paimon in over 5h"
+            description: >-
+              No successful nebula-sync on dodoco for 5h+, so its block lists
+              and .lan records may be out of date with paimon. Check
+              `systemctl list-timers nebula-sync.timer` and the
+              nebula-sync journal inside LXC 305.
