@@ -18,7 +18,7 @@ data:
   # When a file has multiple audio tracks, prefer the English (dub) track.
   PREFERRED_AUDIO_LANGUAGES: "eng"
 
-  # GPU backfill on pneuma (RTX 5070 Ti): large-v3 in CUDA is ~50x realtime,
+  # GPU batches on ousia (RTX 3090): large-v3 in CUDA is ~50x realtime,
   # so the whole-show-library pass that OOM-looped on CPU is now feasible.
   WHISPER_MODEL: "large-v3"
   TRANSCRIBE_DEVICE: "cuda"
@@ -54,7 +54,7 @@ data:
   LIMIT_TO_PREFERRED_AUDIO_LANGUAGE: "True"
   # 2 on GPU: overlap one file's NFS/ffmpeg audio extraction with another's
   # transcription so the GPU doesn't idle between episodes. Two large-v3
-  # instances (~2GB VRAM each) fit comfortably in 16GB.
+  # instances (~2GB VRAM each) fit comfortably in 24GB.
   CONCURRENT_TRANSCRIPTIONS: "2"
   WHISPER_THREADS: "4"
 

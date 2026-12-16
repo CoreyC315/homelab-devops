@@ -6,12 +6,10 @@ metadata:
   labels:
     app: subgen
 spec:
-  # GPU batch mode: 1 while a backfill batch is running, 0 otherwise. subgen's
-  # nvidia.com/gpu claim holds the single GPU even while idle, which would
-  # contend with the desktop/Sunshine session (single-GPU box since 2026-07-14).
-  # Scale via commit — ArgoCD self-heal reverts kubectl scale.
-  # Backfill completed 2026-07-14 (full library scan, queue drained).
-  replicas: 0
+  # GPU batch mode: 1 while a batch is running, 0 otherwise. subgen's
+  # nvidia.com/gpu claim holds ousia's only GPU even while idle, which blocks
+  # vLLM cold-starts. Scale via commit — ArgoCD self-heal reverts kubectl scale.
+  replicas: 1
   strategy:
     type: Recreate # single GPU — a rolling update would deadlock on nvidia.com/gpu
   selector:
@@ -25,26 +23,63 @@ spec:
     spec:
       runtimeClassName: nvidia
       nodeSelector:
-        kubernetes.io/hostname: pneuma
+        kubernetes.io/hostname: ousia
       tolerations:
         - key: nvidia.com/gpu
           operator: Exists
           effect: NoSchedule
       containers:
         - name: subgen
-          image: mccloud/subgen:latest
+          image: mccloud/subgen:2026.12.10-cuda # pinned: Kyverno blocks :latest in default
           ports:
             - name: webhook
               containerPort: 9000
+          securityContext:
+            allowPrivilegeEscalation: false # entrypoint starts as root, then gosu drops to PUID
+          # TCP, not HTTP: a busy transcription must never get the pod killed
+          # (a restart throws away the in-progress episode).
+          startupProbe:
+            tcpSocket:
+              port: webhook
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: webhook
+            periodSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: webhook
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 10
           envFrom:
             - configMapRef:
                 name: subgen-config
           env:
-            # Single-GPU box since GPU 2 was returned (2026-07-14) — shares GPU 0
-            # with the desktop/Sunshine session, so backfill can lag an active
-            # stream. Scale to 0 once the backfill queue drains.
-            - name: NVIDIA_VISIBLE_DEVICES
-              value: GPU-6539725e-fa76-9b6b-4593-73596ca59503
+            # --- TEMPORARY one-off: Wistoria (remove when done) ---
+            # env beats envFrom, so these override the dub-mode configmap.
+            # S2E06-E12 have Japanese audio and no English subs, so translate
+            # JA -> EN. Anything with embedded English subs is skipped.
+            - name: TRANSCRIBE_OR_TRANSLATE
+              value: "translate"
+            - name: TRANSCRIBE_FOLDERS
+              value: "/media/media/show/Wistoria - Wand and Sword"
+            - name: MONITOR
+              value: "False"
+            - name: PREFERRED_AUDIO_LANGUAGES
+              value: "jpn"
+            - name: LIMIT_TO_PREFERRED_AUDIO_LANGUAGE
+              value: "False"
+            # S2E10's audio track has no language tag.
+            - name: FORCE_DETECTED_LANGUAGE_TO
+              value: "ja"
+            - name: SKIP_IF_INTERNAL_SUBTITLES_LANGUAGE
+              value: "eng"
+            # -> "<video>.AI Translated.eng.srt": Jellyfin shows English + title.
+            - name: SUBTITLE_LANGUAGE_NAME
+              value: "AI Translated.eng"
+            # --- end one-off ---
             # Reuse the existing Jellyfin API key (same secret whisper-jellyfin uses).
             - name: JELLYFIN_TOKEN
               valueFrom:
@@ -63,20 +98,17 @@ spec:
               nvidia.com/gpu: 1
             limits:
               cpu: "4"
-              # 24Gi, not 8Gi: long files (90-min episodes/movies) spike RAM and
-              # OOMKilled the pod at 8Gi — and since the queue is in-memory and
-              # deterministic, every restart died at the SAME file (infinite
-              # loop). vLLM can't run while subgen holds the GPU, so the node's
-              # 48Gi is otherwise idle.
+              # Long files (90-min episodes/movies) spike RAM and OOMKilled the
+              # pod at 8Gi, looping forever on the same file. 24Gi fits ousia
+              # (30G) because vLLM can't run while subgen holds the GPU.
               memory: "24Gi"
               nvidia.com/gpu: 1
       volumes:
         - name: media
           persistentVolumeClaim:
             claimName: irminsul-records-celestia-pvc
-        # Node-local NVMe cache for the ~3GB large-v3 CT2 model. pneuma is
-        # taint-excluded from Longhorn, so the old Longhorn PVC can't attach
-        # here — hostPath is deliberate (vllm /var/lib/vllm-models precedent).
+        # Node-local cache for the ~3GB large-v3 CT2 model. ousia is not a
+        # Longhorn node, so hostPath is deliberate (same as vllm-models).
         - name: models
           hostPath:
             path: /var/lib/subgen-models
