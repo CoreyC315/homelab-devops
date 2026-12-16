@@ -9,7 +9,9 @@ spec:
   # GPU batch mode: 1 while a batch is running, 0 otherwise. subgen's
   # nvidia.com/gpu claim holds ousia's only GPU even while idle, which blocks
   # vLLM cold-starts. Scale via commit — ArgoCD self-heal reverts kubectl scale.
-  replicas: 1
+  # Last batch: Wistoria S2E06-E12, JA->EN translate, 2026-12-16 (env overrides
+  # for that mode: git show e35d095).
+  replicas: 0
   strategy:
     type: Recreate # single GPU — a rolling update would deadlock on nvidia.com/gpu
   selector:
@@ -62,29 +64,6 @@ spec:
             # ousia's 550 driver and whisper.cpp then silently runs on CPU.
             - name: LD_LIBRARY_PATH
               value: /usr/lib/x86_64-linux-gnu/nvidia/current:/usr/local/cuda/lib64
-            # --- TEMPORARY one-off: Wistoria (remove when done) ---
-            # env beats envFrom, so these override the dub-mode configmap.
-            # S2E06-E12 have Japanese audio and no English subs, so translate
-            # JA -> EN. Anything with embedded English subs is skipped.
-            - name: TRANSCRIBE_OR_TRANSLATE
-              value: "translate"
-            - name: TRANSCRIBE_FOLDERS
-              value: "/media/media/show/Wistoria - Wand and Sword"
-            - name: MONITOR
-              value: "False"
-            - name: PREFERRED_AUDIO_LANGUAGES
-              value: "jpn"
-            - name: LIMIT_TO_PREFERRED_AUDIO_LANGUAGE
-              value: "False"
-            # S2E10's audio track has no language tag.
-            - name: FORCE_DETECTED_LANGUAGE_TO
-              value: "ja"
-            - name: SKIP_IF_INTERNAL_SUBTITLES_LANGUAGE
-              value: "eng"
-            # -> "<video>.AI Translated.eng.srt": Jellyfin shows English + title.
-            - name: SUBTITLE_LANGUAGE_NAME
-              value: "AI Translated.eng"
-            # --- end one-off ---
             # Reuse the existing Jellyfin API key (same secret whisper-jellyfin uses).
             - name: JELLYFIN_TOKEN
               valueFrom:
