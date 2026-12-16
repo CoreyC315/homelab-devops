@@ -57,6 +57,11 @@ spec:
             - configMapRef:
                 name: subgen-config
           env:
+            # Host driver libs FIRST. The image bundles a CUDA 12.8 cuda-compat
+            # libcuda that only works on datacenter GPUs; it wins by default on
+            # ousia's 550 driver and whisper.cpp then silently runs on CPU.
+            - name: LD_LIBRARY_PATH
+              value: /usr/lib/x86_64-linux-gnu/nvidia/current:/usr/local/cuda/lib64
             # --- TEMPORARY one-off: Wistoria (remove when done) ---
             # env beats envFrom, so these override the dub-mode configmap.
             # S2E06-E12 have Japanese audio and no English subs, so translate
