@@ -4,6 +4,7 @@
 #   aether (.100) : aether-master (201) + aether-worker (112, 8c/16G)
 #   raiden (.101) : raiden-worker (211, 6c/12G)   <- big worker, master not here
 #   nahida (.104) : nahida-worker (303, 8c/10G) + home-assistant (301)
+#   mavuika (.105): mavuika-worker (501, 8c/20G)   <- added 2026-12-28
 #
 # The control-plane master (VM 201) was restored onto aether from PBS after
 # raiden died; it stays on aether. Every VM sets onboot=true so the cluster
@@ -255,6 +256,66 @@ resource "proxmox_vm_qemu" "nahida-worker" {
 
   lifecycle {
     ignore_changes = [tags, bootdisk, name]
+  }
+}
+
+################################################################################
+# MAVUIKA NODE (.105) - 1 big worker
+################################################################################
+
+resource "proxmox_vm_qemu" "mavuika-worker" {
+  vmid        = 501
+  name        = "mavuika-worker"
+  target_node = "mavuika"
+  clone       = "ubuntu-cloud-template-v2-mavuika"
+  agent       = 1
+  onboot      = true
+  os_type     = "cloud-init"
+
+  scsihw   = "virtio-scsi-pci"
+  bootdisk = "scsi0"
+
+  # Ryzen 9 5900HX (8c/16t), 32 GiB host. Created 2026-12-28 with `qm clone` to
+  # match this block; import before the next apply:
+  # `terraform import proxmox_vm_qemu.mavuika-worker mavuika/qemu/501`
+  cpu {
+    cores   = 8
+    sockets = 1
+    type    = "host"
+  }
+  memory = 20480
+
+  disks {
+    scsi {
+      scsi0 {
+        disk {
+          storage = "local-lvm"
+          size    = "250G"
+        }
+      }
+    }
+    ide {
+      ide2 {
+        cloudinit {
+          storage = "local-lvm"
+        }
+      }
+    }
+  }
+
+  network {
+    id     = 0
+    model  = "virtio"
+    bridge = "vmbr0"
+  }
+
+  ipconfig0  = "ip=192.168.1.216/24,gw=192.168.1.254"
+  nameserver = "192.168.1.254" # host resolv.conf is Tailscale's, which the VM can't use
+  sshkeys    = var.ssh_key
+  ciuser     = "ubuntu"
+
+  lifecycle {
+    ignore_changes = [tags, bootdisk, name, clone, full_clone]
   }
 }
 

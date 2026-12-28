@@ -8,7 +8,7 @@ GitOps source of truth for a homelab Kubernetes platform called "Teyvat". ArgoCD
 
 - **Control plane**: `192.168.1.201:6443`
 - **Ingress IP**: `192.168.1.50` (MetalLB)
-- **Node IPs**: `.201` (controller), `.211`, `.212`, `.213` (workers)
+- **Node IPs**: `.201` (controller), `.212`, `.213`, `.215`, `.216` (workers)
 
 ## Deployment Model
 
@@ -66,7 +66,7 @@ Documentation/                 # Operational runbooks and deep-dive docs
 
 **Secrets** live SOPS-encrypted in `kubernetes/secrets/*.sops.yaml` (age key: see `Documentation/teyvat-sops.md`) and are applied out-of-band with `sops -d <file> | kubectl apply -f -`. No Argo app renders that directory. Update the sops file whenever a secret changes. Disaster recovery: `Documentation/disaster-recovery.md`.
 
-**Node naming**: `<proxmox-host>-<role>`. VM name = OS hostname = k8s node name (cloud-init sets the hostname from the Proxmox VM name on boot, so change them together). Master = `aether-master` (VM 201; a k0s controller, not a k8s Node), workers = `aether-worker`, `nahida-worker`, `ousia`. Renamed from legacy `k3s-master-1` / `k0s-worker-aether-0` on 2026-11-16.
+**Node naming**: `<proxmox-host>-<role>`. VM name = OS hostname = k8s node name (cloud-init sets the hostname from the Proxmox VM name on boot, so change them together). Master = `aether-master` (VM 201; a k0s controller, not a k8s Node), workers = `aether-worker`, `nahida-worker`, `mavuika-worker`, `ousia`. Renamed from legacy `k3s-master-1` / `k0s-worker-aether-0` on 2026-11-16.
 
 ## Known Quirks
 
