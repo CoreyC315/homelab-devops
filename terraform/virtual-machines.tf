@@ -1,8 +1,7 @@
 # Proxmox VM definitions for the Teyvat k0s cluster.
 #
-# Topology (full cluster restored, 2026-06-15):
+# Topology (raiden retired 2026-07, mavuika added 2026-12-28):
 #   aether (.100) : aether-master (201) + aether-worker (112, 8c/16G)
-#   raiden (.101) : raiden-worker (211, 6c/12G)   <- big worker, master not here
 #   nahida (.104) : nahida-worker (303, 8c/10G) + home-assistant (301)
 #   mavuika (.105): mavuika-worker (501, 8c/20G)   <- added 2026-12-28
 #
@@ -132,6 +131,12 @@ resource "proxmox_vm_qemu" "k0s_worker_aether" {
     bridge = "vmbr0"
   }
 
+  # Matches the live VM (serial console); without this block Terraform removes it.
+  serial {
+    id   = 0
+    type = "socket"
+  }
+
   ipconfig0 = "ip=192.168.1.${212 + count.index}/24,gw=192.168.1.254"
   sshkeys   = var.ssh_key
   ciuser    = "ubuntu"
@@ -142,64 +147,6 @@ resource "proxmox_vm_qemu" "k0s_worker_aether" {
     # 0000:04:00.0,pcie=1`). The Telmate provider is destructive with these
     # fields, so we ignore drift here rather than let it recreate the VM.
     ignore_changes = [bootdisk, machine, hostpci, tags]
-  }
-}
-
-################################################################################
-# RAIDEN NODE (.101) - 1 big worker (master no longer here)
-################################################################################
-
-resource "proxmox_vm_qemu" "k0s_worker_raiden" {
-  vmid        = 211
-  name        = "raiden-worker"
-  target_node = "raiden"
-  clone       = "ubuntu-cloud-template-v2-raiden"
-  agent       = 1
-  onboot      = true
-  os_type     = "cloud-init"
-
-  scsihw   = "virtio-scsi-pci"
-  bootdisk = "scsi0"
-
-  # Sized big now that the master moved off raiden: i7-4770 (4c/8t), 16 GiB RAM.
-  # 6 vCPU + 12 GiB leaves ~2 threads / ~4 GiB for the PVE host.
-  cpu {
-    cores   = 6
-    sockets = 1
-    type    = "host"
-  }
-  memory = 12288
-
-  disks {
-    scsi {
-      scsi0 {
-        disk {
-          storage = "local-lvm"
-          size    = "250G"
-        }
-      }
-    }
-    ide {
-      ide2 {
-        cloudinit {
-          storage = "local-lvm"
-        }
-      }
-    }
-  }
-
-  network {
-    id     = 0
-    model  = "virtio"
-    bridge = "vmbr0"
-  }
-
-  ipconfig0 = "ip=192.168.1.211/24,gw=192.168.1.254"
-  sshkeys   = var.ssh_key
-  ciuser    = "ubuntu"
-
-  lifecycle {
-    ignore_changes = [tags, bootdisk, name]
   }
 }
 
@@ -276,8 +223,7 @@ resource "proxmox_vm_qemu" "mavuika-worker" {
   bootdisk = "scsi0"
 
   # Ryzen 9 5900HX (8c/16t), 32 GiB host. Created 2026-12-28 with `qm clone` to
-  # match this block; import before the next apply:
-  # `terraform import proxmox_vm_qemu.mavuika-worker mavuika/qemu/501`
+  # match this block, then imported into state 2026-12-31.
   cpu {
     cores   = 8
     sockets = 1
@@ -289,8 +235,9 @@ resource "proxmox_vm_qemu" "mavuika-worker" {
     scsi {
       scsi0 {
         disk {
-          storage = "local-lvm"
-          size    = "250G"
+          storage   = "local-lvm"
+          size      = "250G"
+          replicate = true # PVE default, as on the live VM
         }
       }
     }
@@ -309,10 +256,17 @@ resource "proxmox_vm_qemu" "mavuika-worker" {
     bridge = "vmbr0"
   }
 
+  # Matches the live VM (serial console); without this block Terraform removes it.
+  serial {
+    id   = 0
+    type = "socket"
+  }
+
   ipconfig0  = "ip=192.168.1.216/24,gw=192.168.1.254"
   nameserver = "192.168.1.254" # host resolv.conf is Tailscale's, which the VM can't use
-  sshkeys    = var.ssh_key
-  ciuser     = "ubuntu"
+  # Second key lets the pneuma Claude session reach this node.
+  sshkeys = "${trimspace(var.ssh_key)}\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA5UaFVif422mF2XZlW17wkZ9QnxOs3d1zsFr8squWJO pneuma-homelab-devops\n"
+  ciuser  = "ubuntu"
 
   lifecycle {
     ignore_changes = [tags, bootdisk, name, clone, full_clone]
